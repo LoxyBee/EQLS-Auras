@@ -2330,6 +2330,70 @@ function initWidgetsPanel() {
   const selfBuffsFiltersEl = document.getElementById('widget-self-buffs-filters');
   const maxDurationSlider = document.getElementById('widget-max-duration-slider');
   const maxDurationValueEl = document.getElementById('widget-max-duration-value');
+  const alwaysShowSelect = document.getElementById('widget-always-show-select');
+  const alwaysShowListEl = document.getElementById('widget-always-show-list');
+  // Fetched once - the roster is rebuilt only at launch.
+  let alwaysShowPool = null;
+
+  // "Always show": names that skip the "Hide buffs longer than" cutoff on this aura.
+  async function renderAlwaysShow(widget) {
+    const picked = widget.alwaysShowBuffNames || [];
+    const pickedSet = new Set(picked.map((n) => n.toLowerCase()));
+    alwaysShowListEl.innerHTML = '';
+    for (const name of picked) {
+      const chip = document.createElement('span');
+      chip.className = 'group-chip always-show-chip';
+      const label = document.createElement('span');
+      label.textContent = name;
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.textContent = '×';
+      x.addEventListener('click', () => {
+        window.eqTracker.setWidgetAlwaysShowBuff(widget.id, name, false).then(() =>
+          refreshWidgets().then(() => {
+            const fresh = findWidget(widget.id);
+            if (fresh && selectedId === widget.id) renderAlwaysShow(fresh);
+          })
+        );
+      });
+      chip.append(label, x);
+      alwaysShowListEl.appendChild(chip);
+    }
+    if (!alwaysShowPool) alwaysShowPool = await window.eqTracker.getTrackableBuffs().catch(() => []);
+    if (selectedId !== widget.id) return;
+    const allyAura = widget.buffSource === 'ally';
+    const names = alwaysShowPool
+      .filter((b) => (allyAura ? b.ally : b.self) && !pickedSet.has(b.name.toLowerCase()))
+      .map((b) => b.name)
+      .sort((a, b) => a.localeCompare(b));
+    alwaysShowSelect.innerHTML = '';
+    const head = document.createElement('option');
+    head.value = '';
+    head.textContent = 'Add a buff…';
+    alwaysShowSelect.appendChild(head);
+    for (const n of names) {
+      const opt = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n;
+      alwaysShowSelect.appendChild(opt);
+    }
+    alwaysShowSelect.value = '';
+  }
+
+  alwaysShowSelect.addEventListener('change', () => {
+    const name = alwaysShowSelect.value;
+    const id = selectedId;
+    if (!name || !id) return;
+    window.eqTracker.setWidgetAlwaysShowBuff(id, name, true).then(() =>
+      refreshWidgets().then(() => {
+        const fresh = findWidget(id);
+        if (fresh && selectedId === id) {
+          renderAlwaysShow(fresh);
+          renderActiveBuffsForWidget(fresh);
+        }
+      })
+    );
+  });
 
   let widgets = [];
   let auraFolders = []; // sidebar grouping only - see renderWidgetSubmenu
@@ -2420,7 +2484,10 @@ function initWidgetsPanel() {
       let filtered = source.filter((b) => b.showOnOverlay !== false);
       if (widget.hideBardSongs) filtered = filtered.filter((b) => !b.isBardSong);
       if (widget.maxDurationFilterSec > 0) {
-        filtered = filtered.filter((b) => b.durationSec <= widget.maxDurationFilterSec);
+        const keep = new Set((widget.alwaysShowBuffNames || []).map((n) => String(n).toLowerCase()));
+        filtered = filtered.filter(
+          (b) => b.durationSec <= widget.maxDurationFilterSec || keep.has(b.name.toLowerCase())
+        );
       }
       const excludeSet = new Set((widget.excludedBuffNames || []).map((n) => n.toLowerCase()));
       return filtered.filter((b) => !excludeSet.has(b.name.toLowerCase()));
@@ -4081,6 +4148,7 @@ function initWidgetsPanel() {
       const maxDurationMin = Math.round((widget.maxDurationFilterSec || 0) / 60);
       maxDurationSlider.value = maxDurationMin;
       maxDurationValueEl.textContent = maxDurationMin === 0 ? 'off' : `${maxDurationMin}m`;
+      renderAlwaysShow(widget);
       return;
     }
     if (!fields.has('buff-picker')) {

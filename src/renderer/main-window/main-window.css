@@ -707,6 +707,12 @@ body {
   color: var(--ink);
   font-size: 0.9em;
 }
+/* "Always show" picks under Self/Ally Buffs' length cutoff - a pill per buff with an x. */
+.always-show-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.always-show-list:empty { display: none; }
+.always-show-chip { display: inline-flex; align-items: center; gap: 6px; }
+.always-show-chip button { background: none; border: none; padding: 0 2px; color: var(--ink-dim); cursor: pointer; }
+.always-show-chip button:hover { color: var(--ink); }
 .nav-folder-header.flash { background: var(--accent-line); color: var(--ink); transition: background 0.3s; }
 
 /* "Move together": the folder's chain button (dim off, lit on) and, while linked, its Move button. */

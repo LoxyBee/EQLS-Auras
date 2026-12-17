@@ -1459,7 +1459,11 @@ function visibleBuffs(buffs, opts = {}) {
     // picked list instead, so these never apply there.
     if (currentConfig.hideBardSongs) filtered = filtered.filter((b) => !b.isBardSong);
     if (currentConfig.maxDurationFilterSec > 0) {
-      filtered = filtered.filter((b) => b.durationSec <= currentConfig.maxDurationFilterSec);
+      // "Always show" names skip the length cutoff (and only that cutoff).
+      const keep = new Set((currentConfig.alwaysShowBuffNames || []).map((n) => String(n).toLowerCase()));
+      filtered = filtered.filter(
+        (b) => b.durationSec <= currentConfig.maxDurationFilterSec || keep.has(b.name.toLowerCase())
+      );
     }
     if (currentConfig.excludedBuffNames && currentConfig.excludedBuffNames.length > 0) {
       // String() defensively - the main-process equivalents (widgetManager) all do, and a bad

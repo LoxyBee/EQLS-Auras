@@ -389,6 +389,7 @@ contextBridge.exposeInMainWorld('eqTracker', {
   setWidgetTriggerOff: (id, timerId, off) => ipcRenderer.invoke('widget:setTriggerOff', { id, timerId, off }),
   excludeWidgetBuff: (id, name) => ipcRenderer.invoke('widget:excludeBuff', { id, name }),
   unexcludeWidgetBuff: (id, name) => ipcRenderer.invoke('widget:unexcludeBuff', { id, name }),
+  setWidgetAlwaysShowBuff: (id, name, on) => ipcRenderer.invoke('widget:setAlwaysShowBuff', { id, name, on }),
   setWidgetActiveProfileIds: (id, profileIds) => ipcRenderer.invoke('widget:setActiveProfileIds', { id, profileIds }),
 
   getProfiles: () => ipcRenderer.invoke('profiles:list'),
