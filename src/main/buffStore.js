@@ -97,6 +97,8 @@ class BuffStore {
         if (p.noDurationScaling) rebuilt.noDurationScaling = true;
         else delete rebuilt.noDurationScaling;
       }
+      // A hand-set length ("Set length" on Buff Tracker) - the install has no copy of it.
+      if (p.userDurationSec > 0) rebuilt.userDurationSec = p.userDurationSec;
       this.buffs.push(rebuilt);
     }
 
@@ -306,6 +308,7 @@ class BuffStore {
     // survive an edit here for exactly the same reason as noDurationScaling above.
     if (previous?.isBardSong) entry.isBardSong = true;
     if (previous?.isBardSongUserSet) entry.isBardSongUserSet = true;
+    if (previous?.userDurationSec > 0) entry.userDurationSec = previous.userDurationSec;
 
     // Anything that didn't already exist (typed into "Add a new buff", or
     // promoted from an Unknown cast) wasn't mined from the game's own
@@ -373,6 +376,18 @@ class BuffStore {
     entry.noDurationScalingUserSet = true;
     if (noDurationScaling) entry.noDurationScaling = true;
     else delete entry.noDurationScaling;
+    this._save();
+    return entry;
+  }
+
+  // A length the player set by hand, used as-is in place of the app's own (scaled) duration -
+  // see buffEngine._scaledDuration. null/0 clears it back to automatic.
+  setUserDuration(name, seconds) {
+    const entry = this.getByName(name);
+    if (!entry) return null;
+    const n = Math.round(Number(seconds));
+    if (Number.isFinite(n) && n > 0) entry.userDurationSec = Math.min(n, 24 * 3600);
+    else delete entry.userDurationSec;
     this._save();
     return entry;
   }

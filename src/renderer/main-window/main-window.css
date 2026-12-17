@@ -707,6 +707,12 @@ body {
   color: var(--ink);
   font-size: 0.9em;
 }
+/* Buff Tracker -> "Buffs that landed on you": name, length, then the length editor. */
+#landed-on-you-search { width: 100%; max-width: 280px; margin-bottom: 6px; }
+.landed-on-you-list { max-height: 420px; overflow-y: auto; }
+.landed-on-you-list .buff-name { flex: 1; }
+.landed-len { min-width: 64px; text-align: right; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.landed-len.set { color: var(--accent); font-weight: 600; }
 /* "Always show" picks under Self/Ally Buffs' length cutoff - a pill per buff with an x. */
 .always-show-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
 .always-show-list:empty { display: none; }
