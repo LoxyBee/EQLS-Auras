@@ -2367,9 +2367,11 @@ ipcMain.handle('buffs:landedOnYou', () =>
       autoDurationSec: Number.isFinite(auto) ? auto : null,
       infinite: !!(entry && entry.infiniteDuration),
       userDurationSec: entry && entry.userDurationSec > 0 ? entry.userDurationSec : null,
+      alwaysShow: !!(entry && entry.alwaysShow),
     };
   })
 );
+ipcMain.handle('buffs:setAlwaysShow', (_event, { name, on }) => !!buffEngine.setAlwaysShow(name, !!on));
 ipcMain.handle('buffs:setUserDuration', (_event, { name, seconds }) => {
   const entry = buffEngine.setUserDuration(name, seconds);
   return entry ? { name: entry.name, userDurationSec: entry.userDurationSec || null } : null;
@@ -3576,7 +3578,6 @@ ipcMain.handle('widget:setTriggerOff', (_event, { id, timerId, off }) =>
 );
 ipcMain.handle('widget:excludeBuff', (_event, { id, name }) => widgetManager.excludeBuff(id, name));
 ipcMain.handle('widget:unexcludeBuff', (_event, { id, name }) => widgetManager.unexcludeBuff(id, name));
-ipcMain.handle('widget:setAlwaysShowBuff', (_event, { id, name, on }) => widgetManager.setAlwaysShowBuff(id, name, on));
 ipcMain.handle('widget:setActiveProfileIds', (_event, { id, profileIds }) => widgetManager.setActiveProfileIds(id, profileIds));
 
 ipcMain.handle('profiles:list', () => profileStore.getAll());

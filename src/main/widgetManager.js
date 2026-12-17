@@ -507,12 +507,6 @@ function unexcludeBuff(id, name) {
   return config;
 }
 
-function setAlwaysShowBuff(id, name, on) {
-  const config = widgetStore.setAlwaysShowBuff(id, name, !!on);
-  pushConfigChanged(id);
-  return config;
-}
-
 function createAllyBuffsWidget(name) {
   const config = widgetStore.createAllyBuffs(name, { activeProfileIds: [getActiveProfileIdFn()] });
   createWidgetWindow(config);
@@ -2128,7 +2122,6 @@ module.exports = {
   removeCustomTimer,
   excludeBuff,
   unexcludeBuff,
-  setAlwaysShowBuff,
   fitToContent,
   getAllWidgetConfigs,
   getEnemyDebuffNames,

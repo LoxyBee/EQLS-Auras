@@ -101,6 +101,42 @@ test('every buff landing on you is remembered for the list, newest first', () =>
   assert.deepEqual(engine.getLandedOnYou().map((l) => l.name), [all[1].name, all[0].name]);
 });
 
+test('Always show: pinned on the buff, survives a relaunch, carried on its active timer', () => {
+  const store = makeStore();
+  const engine = makeEngine(store);
+  const b = rosterBuff(engine);
+  engine.setAlwaysShow(b.name, true);
+  assert.equal(new BuffStore(store).getByName(b.name).alwaysShow, true);
+  engine._land(engine.buffStore.getByName(b.name));
+  assert.equal(engine.getActiveBuffs().find((x) => x.name === b.name).alwaysShow, true);
+  engine.setAlwaysShow(b.name, false);
+  assert.equal(engine.getActiveBuffs().find((x) => x.name === b.name).alwaysShow, false);
+});
+
+// overlay.js needs a DOM, so lift the cutoff filter out of the source and run it.
+function cutoffFilterFrom(src, cfgName) {
+  const start = src.indexOf(`if (${cfgName}.maxDurationFilterSec > 0) {`);
+  assert.ok(start > 0, 'cutoff filter not found');
+  const indent = src.slice(src.lastIndexOf('\n', start) + 1, start);
+  const end = src.indexOf('\n' + indent + '}', start);
+  // eslint-disable-next-line no-new-func
+  return new Function(cfgName, 'filtered', src.slice(src.indexOf('{', start) + 1, end) + '\n return filtered;');
+}
+for (const [file, cfgName] of [
+  [['src', 'renderer', 'overlay', 'overlay.js'], 'currentConfig'],
+  [['src', 'renderer', 'main-window', 'main-window.js'], 'widget'],
+]) {
+  test(`${file[file.length - 1]}: a pinned buff passes the length cutoff, others do not`, () => {
+    const run = cutoffFilterFrom(read(...file), cfgName);
+    const buffs = [
+      { name: 'Celerity', durationSec: 3600, alwaysShow: true },
+      { name: 'Aegolism', durationSec: 3000 },
+      { name: 'Regrowth', durationSec: 600 },
+    ];
+    assert.deepEqual(run({ maxDurationFilterSec: 2700 }, buffs).map((x) => x.name), ['Celerity', 'Regrowth']);
+  });
+}
+
 test('wiring: IPC, preload, Buff Tracker section', () => {
   const main = read('src', 'main', 'main.js');
   assert.match(main, /'buffs:landedOnYou'/);
@@ -108,6 +144,8 @@ test('wiring: IPC, preload, Buff Tracker section', () => {
   const pre = read('src', 'preload', 'preload-main.js');
   assert.match(pre, /getLandedOnYou:.*'buffs:landedOnYou'/);
   assert.match(pre, /setBuffUserDuration:.*'buffs:setUserDuration'/);
+  assert.match(pre, /setBuffAlwaysShow:.*'buffs:setAlwaysShow'/);
+  assert.match(main, /'buffs:setAlwaysShow'.*buffEngine\.setAlwaysShow\(name, !!on\)/);
   const html = read('src', 'renderer', 'main-window', 'index.html');
   assert.ok(html.includes('id="landed-on-you-search"') && html.includes('id="landed-on-you-list"'));
   assert.match(read('src', 'renderer', 'main-window', 'main-window.js'), /^  initLandedOnYou\(\);$/m);

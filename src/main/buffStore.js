@@ -99,6 +99,8 @@ class BuffStore {
       }
       // A hand-set length ("Set length" on Buff Tracker) - the install has no copy of it.
       if (p.userDurationSec > 0) rebuilt.userDurationSec = p.userDurationSec;
+      // Pinned on Buff Tracker ("Always show") - also userData-only.
+      if (p.alwaysShow) rebuilt.alwaysShow = true;
       this.buffs.push(rebuilt);
     }
 
@@ -309,6 +311,7 @@ class BuffStore {
     if (previous?.isBardSong) entry.isBardSong = true;
     if (previous?.isBardSongUserSet) entry.isBardSongUserSet = true;
     if (previous?.userDurationSec > 0) entry.userDurationSec = previous.userDurationSec;
+    if (previous?.alwaysShow) entry.alwaysShow = true;
 
     // Anything that didn't already exist (typed into "Add a new buff", or
     // promoted from an Unknown cast) wasn't mined from the game's own
@@ -388,6 +391,16 @@ class BuffStore {
     const n = Math.round(Number(seconds));
     if (Number.isFinite(n) && n > 0) entry.userDurationSec = Math.min(n, 24 * 3600);
     else delete entry.userDurationSec;
+    this._save();
+    return entry;
+  }
+
+  // "Always show": the buff skips any aura's "Hide buffs longer than" cutoff.
+  setAlwaysShow(name, on) {
+    const entry = this.getByName(name);
+    if (!entry) return null;
+    if (on) entry.alwaysShow = true;
+    else delete entry.alwaysShow;
     this._save();
     return entry;
   }

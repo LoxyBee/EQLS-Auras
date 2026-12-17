@@ -1000,7 +1000,6 @@ const SHAREABLE_FIELDS = [
   'visibleInGroup',
   'cooldownDim', // appended - this list is a share-code wire format (see SHARE_FIELD_ORDER)
   'triggerGroups', // appended
-  'alwaysShowBuffNames', // appended
 ];
 
 // v2: only non-default fields, deflate-compressed before base64 - v1 (plain
@@ -1199,9 +1198,6 @@ function normalizeWidget(widget) {
         ? Math.max(0, Math.min(MAX_AND_WINDOW_SEC, Math.round(widget.andWindowSec)))
         : DEFAULT_AND_WINDOW_SEC,
     excludedBuffNames: stringList(widget.excludedBuffNames),
-    // Buffs that show on a Self Buffs aura even when longer than its "Hide buffs longer than"
-    // cutoff (a player asked, 17 Dec: keep a 1-hour haste up without every other long buff).
-    alwaysShowBuffNames: stringList(widget.alwaysShowBuffNames),
     dynamicChatTimer: !!widget.dynamicChatTimer,
     sortOrder: widget.sortOrder || 'default',
     sortDirection: widget.sortDirection === 'desc' ? 'desc' : 'asc',
@@ -2374,15 +2370,6 @@ class WidgetStore {
     return widget;
   }
 
-  setAlwaysShowBuff(id, name, on) {
-    const widget = this.getById(id);
-    if (!widget || typeof name !== 'string' || !name.trim()) return widget || null;
-    const list = (widget.alwaysShowBuffNames || []).filter((n) => n.toLowerCase() !== name.toLowerCase());
-    widget.alwaysShowBuffNames = on ? [...list, name] : list;
-    this._save();
-    return widget;
-  }
-
   unexcludeBuff(id, name) {
     const widget = this.getById(id);
     if (!widget) return null;
@@ -2825,7 +2812,6 @@ class WidgetStore {
     if ('customTimers' in patch) patch.customTimers = sanitizeCustomTimers(patch.customTimers);
     if ('buffNames' in patch) patch.buffNames = stringList(patch.buffNames);
     if ('excludedBuffNames' in patch) patch.excludedBuffNames = stringList(patch.excludedBuffNames);
-    if ('alwaysShowBuffNames' in patch) patch.alwaysShowBuffNames = stringList(patch.alwaysShowBuffNames);
     return this.update('self-buffs', patch);
   }
 }

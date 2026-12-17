@@ -3036,6 +3036,15 @@ class BuffEngine extends EventEmitter {
     return entry;
   }
 
+  /** Pin a buff so it shows past any aura's "Hide buffs longer than" cutoff (Buff Tracker list). */
+  setAlwaysShow(name, on) {
+    const entry = this.buffStore.setAlwaysShow(name, on);
+    if (!entry) return null;
+    this.emit('buffsChanged', this.getActiveBuffs());
+    this.emit('allyBuffsChanged', this.getActiveAllyBuffs());
+    return entry;
+  }
+
   removeActiveBuff(name) {
     this.activeBuffs.delete(name.toLowerCase());
     this.emit('buffsChanged', this.getActiveBuffs());
@@ -3656,6 +3665,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           // != null, not a truthy check - icon id 0 is a real, pickable
           // icon (the picker's first thumbnail), not "no icon".
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
@@ -3723,6 +3734,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           // != null, not a truthy check - icon id 0 is a real, pickable
           // icon (the picker's first thumbnail), not "no icon".
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
@@ -3792,6 +3805,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
           isBardSong: true,
           spellCategory: isDebuff ? 'debuff' : (known?.scaleCategory || null),
