@@ -65,6 +65,7 @@ async function init() {
   refreshModuleRegistry();
   if (window.eqTracker.onModulesChanged) window.eqTracker.onModulesChanged(refreshModuleRegistry);
   initBuffPlanner();
+  initLandedOnYou();
   initLoggingWatch();
   initCombatPage();
 }
@@ -2420,7 +2421,7 @@ function initWidgetsPanel() {
       let filtered = source.filter((b) => b.showOnOverlay !== false);
       if (widget.hideBardSongs) filtered = filtered.filter((b) => !b.isBardSong);
       if (widget.maxDurationFilterSec > 0) {
-        filtered = filtered.filter((b) => b.durationSec <= widget.maxDurationFilterSec);
+        filtered = filtered.filter((b) => b.durationSec <= widget.maxDurationFilterSec || b.alwaysShow);
       }
       const excludeSet = new Set((widget.excludedBuffNames || []).map((n) => n.toLowerCase()));
       return filtered.filter((b) => !excludeSet.has(b.name.toLowerCase()));
@@ -10140,6 +10141,99 @@ function initTradePing() {
 // ---------------------------------------------------------------------------
 const PLANNER_CLASSES = ['BRD', 'BST', 'CLR', 'DRU', 'ENC', 'MAG', 'NEC', 'PAL', 'RNG', 'SHD', 'SHM', 'WIZ'];
 const PLANNER_MAX_LEVEL = 50;
+
+// Buff Tracker -> "Buffs that landed on you": every buff seen landing on you, searchable, each with
+// a hand-set length that replaces the app's own (AA/rank-scaled) one - for when the app's timer
+// and the game's never quite line up. Applies to the running timer too (elapsed time is kept).
+function initLandedOnYou() {
+  const topic = document.getElementById('topic-landed-on-you');
+  const listEl = document.getElementById('landed-on-you-list');
+  const searchEl = document.getElementById('landed-on-you-search');
+  const summaryEl = document.getElementById('landed-on-you-summary');
+  if (!topic || !listEl || !searchEl) return;
+  let rows = [];
+  const fmt = (sec) => {
+    const h = Math.floor(sec / 3600);
+    const rest = formatTime(sec % 3600);
+    return h ? `${h}:${rest.padStart(5, '0')}` : rest;
+  };
+
+  function render() {
+    const q = searchEl.value.trim().toLowerCase();
+    const shown = q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : rows;
+    const overrides = rows.filter((r) => r.userDurationSec || r.alwaysShow).length;
+    summaryEl.textContent = rows.length ? `${rows.length}${overrides ? ` · ${overrides} changed by you` : ''}` : '';
+    listEl.innerHTML = '';
+    if (!shown.length) {
+      listEl.innerHTML = `<li class="empty">${rows.length ? 'No match.' : 'Nothing has landed on you yet.'}</li>`;
+      return;
+    }
+    for (const r of shown) {
+      const li = document.createElement('li');
+      const icon = buildIconThumb(r.iconUrl);
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'buff-name';
+      nameSpan.textContent = r.name;
+      const lenSpan = document.createElement('span');
+      lenSpan.className = 'landed-len' + (r.userDurationSec ? ' set' : '');
+      lenSpan.textContent = r.userDurationSec
+        ? fmt(r.userDurationSec)
+        : r.infinite
+          ? 'permanent'
+          : r.autoDurationSec != null
+            ? fmt(r.autoDurationSec)
+            : '—';
+      lenSpan.title = r.userDurationSec
+        ? `Set by you. Automatic: ${r.infinite ? 'permanent' : r.autoDurationSec != null ? fmt(r.autoDurationSec) : 'none'}`
+        : 'Automatic';
+      const dur = buildDurationInputs(r.userDurationSec || r.autoDurationSec || 0);
+      const setBtn = document.createElement('button');
+      setBtn.type = 'button';
+      setBtn.textContent = 'Set length';
+      setBtn.addEventListener('click', () => {
+        const sec = dur.getSeconds();
+        if (sec > 0) window.eqTracker.setBuffUserDuration(r.name, sec).then(refresh);
+      });
+      li.append(...(icon ? [icon] : []), nameSpan, lenSpan, dur.element, setBtn);
+      if (r.userDurationSec) {
+        const autoBtn = document.createElement('button');
+        autoBtn.type = 'button';
+        autoBtn.textContent = 'Automatic';
+        autoBtn.addEventListener('click', () => window.eqTracker.setBuffUserDuration(r.name, null).then(refresh));
+        li.append(autoBtn);
+      }
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'landed-pin' + (r.alwaysShow ? ' on' : '');
+      pin.textContent = r.alwaysShow ? 'Always shown' : 'Always show';
+      pin.title = "Shows even when longer than an aura's \"Hide buffs longer than\" cutoff.";
+      pin.addEventListener('click', () => window.eqTracker.setBuffAlwaysShow(r.name, !r.alwaysShow).then(refresh));
+      li.append(pin);
+      listEl.appendChild(li);
+    }
+  }
+
+  function refresh() {
+    return window.eqTracker.getLandedOnYou().then((list) => {
+      rows = list || [];
+      // Never rebuild under the cursor - a half-typed length would be wiped.
+      const f = document.activeElement;
+      if (f && f.tagName === 'INPUT' && listEl.contains(f)) return;
+      render();
+    });
+  }
+
+  searchEl.addEventListener('input', render);
+  let pending = null;
+  window.eqTracker.onActiveBuffsChanged(() => {
+    if (pending) return;
+    pending = setTimeout(() => {
+      pending = null;
+      refresh();
+    }, 2000);
+  });
+  refresh();
+}
 
 function initBuffPlanner() {
   // Locked until the buff-loadout aura ships - the sidebar button is removed (see index.html), so

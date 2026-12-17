@@ -1459,7 +1459,8 @@ function visibleBuffs(buffs, opts = {}) {
     // picked list instead, so these never apply there.
     if (currentConfig.hideBardSongs) filtered = filtered.filter((b) => !b.isBardSong);
     if (currentConfig.maxDurationFilterSec > 0) {
-      filtered = filtered.filter((b) => b.durationSec <= currentConfig.maxDurationFilterSec);
+      // A buff pinned on Buff Tracker ("Always show") skips this cutoff, and only this one.
+      filtered = filtered.filter((b) => b.durationSec <= currentConfig.maxDurationFilterSec || b.alwaysShow);
     }
     if (currentConfig.excludedBuffNames && currentConfig.excludedBuffNames.length > 0) {
       // String() defensively - the main-process equivalents (widgetManager) all do, and a bad

@@ -2354,6 +2354,28 @@ ipcMain.handle('buffs:resolveUnknown', (_event, { name, durationSec, landingText
 );
 ipcMain.handle('buffs:dismissUnknown', (_event, name) => buffEngine.dismissUnknown(name));
 ipcMain.handle('buffs:removeActive', (_event, name) => buffEngine.removeActiveBuff(name));
+// Buff Tracker "Buffs that landed on you": every buff seen landing on the player, with the app's own
+// length and any hand-set one ("Set length" - used as-is, no AA/rank maths).
+ipcMain.handle('buffs:landedOnYou', () =>
+  buffEngine.getLandedOnYou().map((l) => {
+    const entry = buffStore.getByName(l.name);
+    const auto = entry && !entry.infiniteDuration ? buffEngine._scaledDuration({ ...entry, userDurationSec: 0 }) : null;
+    return {
+      name: entry ? entry.name : l.name,
+      at: l.at,
+      iconUrl: entry && entry.iconId != null ? iconService.buildIconUrl(entry.iconId) : null,
+      autoDurationSec: Number.isFinite(auto) ? auto : null,
+      infinite: !!(entry && entry.infiniteDuration),
+      userDurationSec: entry && entry.userDurationSec > 0 ? entry.userDurationSec : null,
+      alwaysShow: !!(entry && entry.alwaysShow),
+    };
+  })
+);
+ipcMain.handle('buffs:setAlwaysShow', (_event, { name, on }) => !!buffEngine.setAlwaysShow(name, !!on));
+ipcMain.handle('buffs:setUserDuration', (_event, { name, seconds }) => {
+  const entry = buffEngine.setUserDuration(name, seconds);
+  return entry ? { name: entry.name, userDurationSec: entry.userDurationSec || null } : null;
+});
 ipcMain.handle('buffs:removeActiveAlly', (_event, { allyName, name }) => buffEngine.removeActiveAllyBuff(allyName, name));
 ipcMain.handle('buffs:getBlocked', () => buffEngine.getBlockedBuffs());
 ipcMain.handle('buffs:blockBuff', (_event, name) => {

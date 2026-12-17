@@ -707,6 +707,12 @@ body {
   color: var(--ink);
   font-size: 0.9em;
 }
+/* Buff Tracker -> "Buffs that landed on you": name, length, then the length editor. */
+#landed-on-you-search { width: 100%; max-width: 280px; margin-bottom: 6px; }
+.landed-on-you-list { max-height: 420px; overflow-y: auto; }
+.landed-on-you-list .buff-name { flex: 1; }
+.landed-len { min-width: 64px; text-align: right; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.landed-len.set { color: var(--accent); font-weight: 600; }
 .nav-folder-header.flash { background: var(--accent-line); color: var(--ink); transition: background 0.3s; }
 
 /* "Move together": the folder's chain button (dim off, lit on) and, while linked, its Move button. */
@@ -3501,3 +3507,5 @@ body.sidebar-resizing .sidebar {
    the centre so this naturally lands on the opposite end from Back without its own margin rule. */
 #combat-visit-nav { display: flex; gap: 8px; }
 #combat-visit-nav button:disabled { opacity: 0.4; cursor: default; }
+/* "Always show" pin in Buffs that landed on you - lit brass while on. */
+.landed-pin.on { border-color: var(--accent); color: var(--accent); }

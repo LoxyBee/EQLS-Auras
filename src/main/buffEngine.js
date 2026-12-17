@@ -572,6 +572,11 @@ class BuffEngine extends EventEmitter {
     this.selfCastRankByName = new Map(
       Object.entries(store.loadJson('selfCastRanks', {}) || {}).map(([k, v]) => [k, Number(v) || 0])
     );
+    // Every buff seen landing on the player (lowercased name -> { name, at, durationSec, infinite }),
+    // for Buff Tracker's searchable "Buffs that landed on you" list, where a length can be set by
+    // hand. Persisted, debounced - a maintained song re-lands every 6s.
+    this.landedOnYou = new Map(Object.entries(store.loadJson('landedOnYou', {}) || {}));
+    this._landedSaveTimer = null;
     this.blockedNames = new Map(); // lowercased name -> original-case name, see blockBuff()
     this.spellbookCheckFn = null; // (name) => boolean
     this.trackOthersEnabled = false;
@@ -2508,6 +2513,8 @@ class BuffEngine extends EventEmitter {
    * reason the multipliers round once: quantising an intermediate step drifts.
    */
   _scaledDuration(entry, rank = this._rankForEntry(entry)) {
+    // A length the player set by hand ("Set length") is the real number - no AA, rank or song snap.
+    if (entry.userDurationSec > 0) return entry.userDurationSec;
     if (entry.noDurationScaling) return this._quantizeSong(entry, Math.round(entry.durationSec));
     const rankMult = 1 + (MOTE_DURATION_RATES[entry.scaleCategory] || 0) * rank;
     const aaMult = isAAEligible(entry) ? this.durationMultiplierFn() : 1;
@@ -2674,7 +2681,7 @@ class BuffEngine extends EventEmitter {
     // has no duration for: this one lasts until it is dispelled, or you zone, or its ended text
     // arrives. null rather than Infinity, because Infinity survives arithmetic and would quietly
     // produce an Infinity countdown somewhere downstream; null cannot be mistaken for a number.
-    if (known.infiniteDuration) {
+    if (known.infiniteDuration && !(known.userDurationSec > 0)) {
       this.activeBuffs.set(key, {
         name: known.name,
         durationSec: null,
@@ -2682,6 +2689,7 @@ class BuffEngine extends EventEmitter {
         infinite: true,
         endedText: known.endedText || null,
       });
+      this._noteLandedOnYou(known.name, null, true);
       if (known.isBardSong) this._trackBardSongOnPlayer(known, key);
       this.emit('buffsChanged', this.getActiveBuffs());
       return;
@@ -2723,6 +2731,7 @@ class BuffEngine extends EventEmitter {
       // Carried onto the next renewal (see landRank above); only kept when there was a rank.
       ...(landRank ? { castRank: landRank } : {}),
     });
+    this._noteLandedOnYou(known.name, effectiveDurationSec, false);
     if (known.isBardSong) this._trackBardSongOnPlayer(known, key);
     this.emit('buffsChanged', this.getActiveBuffs());
   }
@@ -2881,7 +2890,7 @@ class BuffEngine extends EventEmitter {
     if (!onEnemy && this.groupmateSink && (known.targets === 'Group' || known.targets === 'Group Member')) {
       this.groupmateSink(allyName);
     }
-    if (known.infiniteDuration) {
+    if (known.infiniteDuration && !(known.userDurationSec > 0)) {
       this.allyBuffs.set(key, {
         name: known.name,
         allyName,
@@ -2989,6 +2998,51 @@ class BuffEngine extends EventEmitter {
     const key = name.toLowerCase();
     this.unknownBuffs.delete(key);
     this.emit('unknownBuffsChanged', this.getUnknownBuffs());
+  }
+
+  _noteLandedOnYou(name, durationSec, infinite) {
+    this.landedOnYou.set(name.toLowerCase(), { name, at: Date.now(), durationSec, infinite: !!infinite });
+    if (this._landedSaveTimer) return;
+    this._landedSaveTimer = setTimeout(() => {
+      this._landedSaveTimer = null;
+      this.store.saveJson('landedOnYou', Object.fromEntries(this.landedOnYou));
+    }, 5000);
+    if (this._landedSaveTimer.unref) this._landedSaveTimer.unref();
+  }
+
+  /** Buff Tracker's "Buffs that landed on you" list, newest first. */
+  getLandedOnYou() {
+    return [...this.landedOnYou.values()].sort((a, b) => b.at - a.at);
+  }
+
+  /**
+   * A hand-set length (or null = back to automatic) for one buff. Saved on the roster entry, and
+   * applied to the timer running right now too: the time already elapsed is kept, only the end moves.
+   */
+  setUserDuration(name, seconds) {
+    const entry = this.buffStore.setUserDuration(name, seconds);
+    if (!entry) return null;
+    const active = this.activeBuffs.get(entry.name.toLowerCase());
+    if (active && !active.instant && active.expiresAt != null && active.durationSec > 0) {
+      const newSec = this._scaledDuration(entry, active.castRank || 0);
+      if (Number.isFinite(newSec) && newSec > 0) {
+        const landedAt = active.expiresAt - active.durationSec * 1000;
+        active.durationSec = newSec;
+        active.expiresAt = landedAt + newSec * 1000;
+        if (active.expiresAt <= Date.now()) this.activeBuffs.delete(entry.name.toLowerCase());
+        this.emit('buffsChanged', this.getActiveBuffs());
+      }
+    }
+    return entry;
+  }
+
+  /** Pin a buff so it shows past any aura's "Hide buffs longer than" cutoff (Buff Tracker list). */
+  setAlwaysShow(name, on) {
+    const entry = this.buffStore.setAlwaysShow(name, on);
+    if (!entry) return null;
+    this.emit('buffsChanged', this.getActiveBuffs());
+    this.emit('allyBuffsChanged', this.getActiveAllyBuffs());
+    return entry;
   }
 
   removeActiveBuff(name) {
@@ -3611,6 +3665,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           // != null, not a truthy check - icon id 0 is a real, pickable
           // icon (the picker's first thumbnail), not "no icon".
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
@@ -3678,6 +3734,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           // != null, not a truthy check - icon id 0 is a real, pickable
           // icon (the picker's first thumbnail), not "no icon".
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
@@ -3747,6 +3805,8 @@ class BuffEngine extends EventEmitter {
           instant: !!b.instant,
           landedAt: b.landedAt || null,
           showOnOverlay: known ? known.showOnOverlay !== false : true,
+          // Pinned on Buff Tracker: skips an aura's "Hide buffs longer than" cutoff.
+          alwaysShow: !!known?.alwaysShow,
           iconUrl: known?.iconId != null ? this.iconUrlFn(known.iconId) : null,
           isBardSong: true,
           spellCategory: isDebuff ? 'debuff' : (known?.scaleCategory || null),
